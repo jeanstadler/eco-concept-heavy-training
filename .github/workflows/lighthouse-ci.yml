@@ -1,0 +1,38 @@
+# CI Responsable : à chaque PR, mesure le build de production avec Lighthouse
+# et bloque si le budget environnemental est dépassé (voir heavy-ops/lighthouserc.json).
+name: Lighthouse CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: heavy-ops
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: heavy-ops/package-lock.json
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Build de production (front + back)
+        run: npm run build
+
+      - name: Lancer le backend et le build front
+        run: |
+          npm run start --workspace backend &
+          npm run preview --workspace frontend &
+          npx --yes wait-on http://localhost:4100/api/settings http://localhost:4173
+
+      - name: Mesurer avec Lighthouse et vérifier le budget
+        run: npx --yes @lhci/cli@0.15.1 autorun
